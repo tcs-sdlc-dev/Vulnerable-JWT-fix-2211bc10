@@ -36,7 +36,8 @@ app.get('/token', async (req, res) => {
 app.get('/admin', validateToken, async (req, res) => {
   const authHeader = req.headers["authorization"]
   const token = authHeader.split(" ")[1]
-  var decoded = JSON.parse(jwt.decode(token));
+  const decoded = JSON.parse(req.verifiedToken.payload.toString());
+
   if (decoded.sub == 'admin') {
     res.send("Successfully accessed admin endpoint")
   }
@@ -46,18 +47,27 @@ app.get('/admin', validateToken, async (req, res) => {
 })
 
 async function validateToken(req, res, next) {
-  const authHeader = req.headers["authorization"]
-  const token = authHeader.split(" ")[1]
-  var decoded = jwt.decode(token);
-  const header = JSON.parse(Buffer.from(token.split('.')[0], 'base64').toString())
-  const { data } = await axios.get(header.jku)
-  const [firstKey] = data.keys
-  const publicKey = jwktopem(firstKey)
-  if (token == null) res.sendStatus(400).send("Token not present")
-  const key = await jose.JWK.asKey(publicKey, 'pem');
-  const verifier = jose.JWS.createVerify(key);
-  const v = await verifier.verify(token);
-  next()
+  const authHeader = req.headers["authorization"];
+  if (!authHeader || !authHeader.startsWith("Bearer ")) {
+    return res.status(400).send("Token not present");
+  }
+  const token = authHeader.split(" ")[1];
+  if (!token) return res.status(400).send("Token not present");
+  try {
+    // Fetch JWKS from a TRUSTED, SERVER-CONFIGURED URI only — never from the token
+    const TRUSTED_JWKS_URI = process.env.JWKS_URI;
+    const { data } = await axios.get(TRUSTED_JWKS_URI);
+    const [firstKey] = data.keys;
+    const publicKey = jwktopem(firstKey);
+    const key = await jose.JWK.asKey(publicKey, 'pem');
+    const verifier = jose.JWS.createVerify(key);
+    const v = await verifier.verify(token); // throws if invalid
+    req.verifiedToken = v;
+    next();
+  } catch (err) {
+    return res.status(401).send("Invalid or unauthorized token");
+  }
 }
+
 
 app.listen(5001, () => console.log("Server started http://localhost:5001"))

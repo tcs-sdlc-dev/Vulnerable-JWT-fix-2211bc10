@@ -36,43 +36,50 @@ app.get('/token', async (req, res) => {
 })
 
 app.get('/admin', validateToken, async (req, res) => {
-  const authHeader = req.headers["authorization"]
-  const token = authHeader.split(" ")[1]
-  var decoded = JSON.parse(jwt.decode(token));
-  if (decoded.sub == 'admin') {
+  if (req.user && req.user.sub === 'admin') {
     res.send("Successfully accessed admin endpoint")
-  }
-  else {
+  } else {
     res.status(403).send("Access Forbidden")
   }
 })
 
+
 async function validateToken(req, res, next) {
   try {
     const authHeader = req.headers["authorization"];
+    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+      return res.status(401).send("Unauthorized");
+    }
     const token = authHeader.split(" ")[1];
-    const decoded = jwt.decode(token);
-    const header = JSON.parse(Buffer.from(token.split('.')[0], 'base64').toString());
-    const kid = header.kid;
+    // Decode header only to extract kid, but do NOT trust it for auth decisions
+    const headerPart = token.split('.')[0];
+    let kid;
+    try {
+      const header = JSON.parse(Buffer.from(headerPart, 'base64').toString());
+      kid = header.kid;
+    } catch (e) {
+      return res.status(401).send("Invalid token format");
+    }
+
     let pem;
     try {
       pem = await getPemById(db1, kid);
     } catch (err) {
-        return res.status(400).send(err.message);
+      return res.status(401).send("Invalid token key");
     }
 
-    jwt.verify(token, pem, (err, user) => {
-      if (err) {
-        return res.status(403).send("Token invalid");
-      } else {
-        req.user = user;
-        next();
-      }
-    });
+    try {
+      const verified = jwt.verify(token, pem, { algorithms: ['RS256', 'HS256'] });
+      req.user = verified;
+      next();
+    } catch (err) {
+      return res.status(401).send("Invalid or expired token");
+    }
   } catch (err) {
     res.status(500).send("Internal Server Error");
   }
 }
+
 
 async function getPemById(db, kid) {
   return new Promise((resolve, reject) => {
@@ -81,7 +88,8 @@ async function getPemById(db, kid) {
       return;
     }
 
-    db.get(`SELECT pem FROM keys where id = ${kid}`, (err, row) => {
+    db.get(`SELECT pem FROM keys where id = ?`, [kid], (err, row) => {
+
       if (err || !row) {
         reject(new Error('Database query failed'));
         return;

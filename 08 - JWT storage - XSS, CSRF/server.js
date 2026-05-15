@@ -1,4 +1,8 @@
+require('dotenv').config();
+if (!process.env.JWT_SECRET) { console.error('FATAL: JWT_SECRET env var not set'); process.exit(1); }
+
 const fs = require("fs")
+
 
 const express = require("express");
 const bodyParser = require("body-parser");
@@ -34,6 +38,7 @@ app.get('/', function (req, res) {
 //auth token jwt jesli git to wstaw recke
 app.post('/reviews', validateToken, function (req, res) {
   data1 = decodeToken(req)
+  if (!data1) { return res.sendStatus(403); }
   //console.log(req.body.newReview);
   reviews.push({ username: data1.user, review: req.body.newReview });
   res.send("Added new comment")
@@ -41,13 +46,13 @@ app.post('/reviews', validateToken, function (req, res) {
 });
 
 app.get('/session/jwt/cookie', function (req, res) {
-  const token = jwt.sign({ user: 'Alice' }, 'secret_key')
-  res.cookie('authcookie', token, { maxAge: 900000, httpOnly: true })
+  const token = jwt.sign({ user: 'Alice' }, process.env.JWT_SECRET)
+  res.cookie('authcookie', token, { maxAge: 900000, httpOnly: true, sameSite: 'Strict', secure: true })
   res.redirect('/');
 });
 
 app.get('/session/jwt/storage', function (req, res) {
-  const token = jwt.sign({ user: 'Alice' }, 'secret_key')
+  const token = jwt.sign({ user: 'Alice' }, process.env.JWT_SECRET)
   res.json({ 'token': token })
 });
 //to do decode,  logowanie (?)
@@ -57,7 +62,7 @@ function validateToken(req, res, next) {
     const authHeader = req.headers["authorization"]
     token = authHeader.split(" ")[1]
   }
-  jwt.verify(token, "secret_key", (err, data) => {
+  jwt.verify(token, process.env.JWT_SECRET, (err, data) => {
     if (err) {
       res.sendStatus(403)
     }
@@ -71,10 +76,14 @@ function decodeToken(req) {
   let token = req.cookies.authcookie
   if (token == "empty") {
     const authHeader = req.headers["authorization"]
-    token = authHeader.split(" ")[1]
+    token = authHeader && authHeader.split(" ")[1]
   }
-  var decoded = jwt.decode(token);
-  return decoded
+  try {
+    var decoded = jwt.verify(token, process.env.JWT_SECRET);
+    return decoded;
+  } catch (err) {
+    return null;
+  }
 }
 
 app.listen(port, () => console.log(`The server is listening at http://localhost:${port}`));
