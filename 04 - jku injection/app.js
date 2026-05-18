@@ -36,7 +36,7 @@ app.get('/token', async (req, res) => {
 app.get('/admin', validateToken, async (req, res) => {
   const authHeader = req.headers["authorization"]
   const token = authHeader.split(" ")[1]
-  var decoded = JSON.parse(jwt.decode(token));
+  var decoded = req.decodedToken;
   if (decoded.sub == 'admin') {
     res.send("Successfully accessed admin endpoint")
   }
@@ -45,19 +45,46 @@ app.get('/admin', validateToken, async (req, res) => {
   }
 })
 
+const ALLOWED_JKU_HOST = 'localhost:5001';
+
 async function validateToken(req, res, next) {
   const authHeader = req.headers["authorization"]
+  if (!authHeader) return res.sendStatus(401);
   const token = authHeader.split(" ")[1]
-  var decoded = jwt.decode(token);
-  const header = JSON.parse(Buffer.from(token.split('.')[0], 'base64').toString())
-  const { data } = await axios.get(header.jku)
-  const [firstKey] = data.keys
-  const publicKey = jwktopem(firstKey)
-  if (token == null) res.sendStatus(400).send("Token not present")
-  const key = await jose.JWK.asKey(publicKey, 'pem');
-  const verifier = jose.JWS.createVerify(key);
-  const v = await verifier.verify(token);
-  next()
+  if (token == null) return res.status(400).send("Token not present")
+
+  // Parse header without trusting it yet
+  let header;
+  try {
+    header = JSON.parse(Buffer.from(token.split('.')[0], 'base64').toString())
+  } catch (e) {
+    return res.status(400).send("Invalid token header")
+  }
+
+  // Validate jku URL against a strict allowlist to prevent JKU injection
+  let jkuUrl;
+  try {
+    jkuUrl = new URL(header.jku);
+  } catch (e) {
+    return res.status(400).send("Invalid jku URL")
+  }
+  if (jkuUrl.host !== ALLOWED_JKU_HOST || jkuUrl.pathname !== '/jwks.json') {
+    return res.status(401).send("Untrusted jku URL")
+  }
+
+  try {
+    const { data } = await axios.get(jkuUrl.toString())
+    const [firstKey] = data.keys
+    const publicKey = jwktopem(firstKey)
+    const key = await jose.JWK.asKey(publicKey, 'pem');
+    const verifier = jose.JWS.createVerify(key);
+    const v = await verifier.verify(token);
+    // Store verified payload for downstream handlers
+    req.decodedToken = JSON.parse(Buffer.from(v.payload).toString());
+    next()
+  } catch (e) {
+    return res.status(401).send("Token verification failed")
+  }
 }
 
 app.listen(5001, () => console.log("Server started http://localhost:5001"))

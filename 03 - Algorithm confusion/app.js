@@ -31,15 +31,22 @@ app.get('/token', async (req, res) => {
   res.send({token})
 })
 
-app.get("/admin", validateToken, (req, res) => {
+app.get("/admin", validateToken, async (req, res) => {
   const authHeader = req.headers["authorization"]
   const token = authHeader.split(" ")[1]
-  var decoded = JSON.parse(jwt.decode(token));
-  if (decoded['sub'] == "admin") {
-      res.send("Successfully accessed admin endpoint")
-  } else {
-      res.status(403).send("Access Forbidden")
-  }
+  const { data } = await axios.get('http://localhost:5000/jwks.json')
+  const [firstKey] = data.keys
+  const publicKey = jwktopem(firstKey)
+  jwt.verify(token, publicKey, { algorithms: ['RS256'] }, (err, decoded) => {
+    if (err) {
+      return res.status(403).send("Token invalid")
+    }
+    if (decoded['sub'] == "admin") {
+        res.send("Successfully accessed admin endpoint")
+    } else {
+        res.status(403).send("Access Forbidden")
+    }
+  })
 })
 
 async function validateToken(req, res, next) {
