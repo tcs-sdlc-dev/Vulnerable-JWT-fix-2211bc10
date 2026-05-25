@@ -6,11 +6,16 @@ const st = require('st');
 const app = new Express();
 app.use(Express.json())
 
-const http = require('http')
+const https = require('https')
+const fs = require('fs')
 const path = require('path')
 const mount = st({ path: path.join(__dirname, '/static'), url: '/static' })
 
-http.createServer((req, res) => {
+const tlsOptions = {
+  key: fs.readFileSync(path.join(__dirname, 'certs', 'server.key')),
+  cert: fs.readFileSync(path.join(__dirname, 'certs', 'server.cert'))
+}
+https.createServer(tlsOptions, (req, res) => {
   const stHandled = mount(req, res)
   if (stHandled)
     return
@@ -35,7 +40,9 @@ app.get('/token', async (req, res) => {
 app.get('/admin', validateToken, async (req, res) => {
   const authHeader = req.headers["authorization"]
   const token = authHeader.split(" ")[1]
-  var decoded = JSON.parse(jwt.decode(token));
+  const key = await getKey('key');
+  var decoded = jwt.verify(token, key, { algorithms: ['HS256'] });
+  if (typeof decoded === 'string') decoded = JSON.parse(decoded);
   if (decoded.sub == 'admin') {
     res.send("Successfully accessed admin endpoint")
   }
@@ -43,10 +50,11 @@ app.get('/admin', validateToken, async (req, res) => {
     res.status(403).send("Access Forbidden")
   }
 })
+})
 
 async function getKey(path) {
   return new Promise((resolve, reject) => {
-    request.get('http://localhost:5002/static/' + path, function (error, response, body) {
+    request.get('https://localhost:5002/static/' + path, { rejectUnauthorized: false }, function (error, response, body) {
       var data = body;
       resolve(data);
     });
@@ -71,4 +79,4 @@ async function validateToken(req, res, next) {
   })
 }
 
-app.listen(5001, () => console.log("Server started http://localhost:5001, HTTP server started http://localhost:5002"))
+app.listen(5001, () => console.log("Server started http://localhost:5001, HTTPS server started https://localhost:5002"))

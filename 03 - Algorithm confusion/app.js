@@ -32,10 +32,7 @@ app.get('/token', async (req, res) => {
 })
 
 app.get("/admin", validateToken, (req, res) => {
-  const authHeader = req.headers["authorization"]
-  const token = authHeader.split(" ")[1]
-  var decoded = JSON.parse(jwt.decode(token));
-  if (decoded['sub'] == "admin") {
+  if (req.user && req.user.sub === "admin") {
       res.send("Successfully accessed admin endpoint")
   } else {
       res.status(403).send("Access Forbidden")
@@ -49,13 +46,15 @@ async function validateToken(req, res, next) {
   const [firstKey] = data.keys
   const publicKey = jwktopem(firstKey)
   if (token == null) res.sendStatus(400).send("Token not present")
-  jwt.verify(token, publicKey, (err, user) => {
+  jwt.verify(token, publicKey, { algorithms: ['RS256'] }, (err, user) => {
     if (err) {
       res.status(403).send("Token invalid")
     }
     else {
+      req.user = user;
       next()
     }
+  })
   })
 }
 

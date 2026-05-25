@@ -5,6 +5,12 @@ const bodyParser = require("body-parser");
 const cookieParser = require('cookie-parser')
 const jwt = require("jsonwebtoken");
 
+const JWT_SECRET = process.env.JWT_SECRET;
+if (!JWT_SECRET || JWT_SECRET.length < 32) {
+  console.error('JWT_SECRET environment variable must be set and at least 32 characters long');
+  process.exit(1);
+}
+
 const app = express();
 
 app.set('views', './templates');
@@ -41,13 +47,13 @@ app.post('/reviews', validateToken, function (req, res) {
 });
 
 app.get('/session/jwt/cookie', function (req, res) {
-  const token = jwt.sign({ user: 'Alice' }, 'secret_key')
-  res.cookie('authcookie', token, { maxAge: 900000, httpOnly: true })
+  const token = jwt.sign({ user: 'Alice' }, JWT_SECRET)
+  res.cookie('authcookie', token, { maxAge: 900000, httpOnly: true, sameSite: 'strict', secure: true })
   res.redirect('/');
 });
 
 app.get('/session/jwt/storage', function (req, res) {
-  const token = jwt.sign({ user: 'Alice' }, 'secret_key')
+  const token = jwt.sign({ user: 'Alice' }, JWT_SECRET)
   res.json({ 'token': token })
 });
 //to do decode,  logowanie (?)
@@ -57,7 +63,7 @@ function validateToken(req, res, next) {
     const authHeader = req.headers["authorization"]
     token = authHeader.split(" ")[1]
   }
-  jwt.verify(token, "secret_key", (err, data) => {
+  jwt.verify(token, JWT_SECRET, { algorithms: ['HS256'] }, (err, data) => {
     if (err) {
       res.sendStatus(403)
     }

@@ -36,10 +36,7 @@ app.get('/token', async (req, res) => {
 })
 
 app.get('/admin', validateToken, async (req, res) => {
-  const authHeader = req.headers["authorization"]
-  const token = authHeader.split(" ")[1]
-  var decoded = JSON.parse(jwt.decode(token));
-  if (decoded.sub == 'admin') {
+  if (req.user && req.user.sub === 'admin') {
     res.send("Successfully accessed admin endpoint")
   }
   else {
@@ -51,7 +48,6 @@ async function validateToken(req, res, next) {
   try {
     const authHeader = req.headers["authorization"];
     const token = authHeader.split(" ")[1];
-    const decoded = jwt.decode(token);
     const header = JSON.parse(Buffer.from(token.split('.')[0], 'base64').toString());
     const kid = header.kid;
     let pem;
@@ -81,7 +77,7 @@ async function getPemById(db, kid) {
       return;
     }
 
-    db.get(`SELECT pem FROM keys where id = ${kid}`, (err, row) => {
+    db.get(`SELECT pem FROM keys where id = ?`, [kid], (err, row) => {
       if (err || !row) {
         reject(new Error('Database query failed'));
         return;
