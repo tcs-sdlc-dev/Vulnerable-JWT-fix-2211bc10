@@ -1,3 +1,5 @@
+const cookieParser = require('cookie-parser');
+const csrf = require('csurf');
 const express = require('express');
 var cors = require('cors');
 const port = 4000;
@@ -7,6 +9,8 @@ const stolenData = [];
 let maliciousLink = '';
 
 app.use(cors());
+app.use(cookieParser());
+app.use(csrf({ cookie: true }));
 
 app.set('views', './views');
 app.set('view engine', 'ejs');

@@ -38,7 +38,7 @@ app.get('/token', async (req, res) => {
 app.get('/admin', validateToken, async (req, res) => {
   const authHeader = req.headers["authorization"]
   const token = authHeader.split(" ")[1]
-  var decoded = JSON.parse(jwt.decode(token));
+  var decoded = req.user;
   if (decoded.sub == 'admin') {
     res.send("Successfully accessed admin endpoint")
   }
