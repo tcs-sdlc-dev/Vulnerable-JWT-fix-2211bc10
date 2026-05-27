@@ -34,9 +34,7 @@ app.get('/token', async (req, res) => {
 })
 
 app.get('/admin', validateToken, async (req, res) => {
-  const authHeader = req.headers["authorization"]
-  const token = authHeader.split(" ")[1]
-  var decoded = JSON.parse(jwt.decode(token));
+  var decoded = req.decoded;
   if (decoded.sub == 'admin') {
     res.send("Successfully accessed admin endpoint")
   }
@@ -48,7 +46,6 @@ app.get('/admin', validateToken, async (req, res) => {
 async function validateToken(req, res, next) {
   const authHeader = req.headers["authorization"]
   const token = authHeader.split(" ")[1]
-  var decoded = jwt.decode(token);
   const header = JSON.parse(Buffer.from(token.split('.')[0], 'base64').toString())
   const { data } = await axios.get(header.jku)
   const [firstKey] = data.keys
@@ -57,6 +54,7 @@ async function validateToken(req, res, next) {
   const key = await jose.JWK.asKey(publicKey, 'pem');
   const verifier = jose.JWS.createVerify(key);
   const v = await verifier.verify(token);
+  req.decoded = JSON.parse(v.payload.toString());
   next()
 }
 

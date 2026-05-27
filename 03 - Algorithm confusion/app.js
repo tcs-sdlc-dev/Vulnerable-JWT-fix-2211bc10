@@ -34,7 +34,7 @@ app.get('/token', async (req, res) => {
 app.get("/admin", validateToken, (req, res) => {
   const authHeader = req.headers["authorization"]
   const token = authHeader.split(" ")[1]
-  var decoded = JSON.parse(jwt.decode(token));
+  var decoded = req.user;
   if (decoded['sub'] == "admin") {
       res.send("Successfully accessed admin endpoint")
   } else {
@@ -45,7 +45,7 @@ app.get("/admin", validateToken, (req, res) => {
 async function validateToken(req, res, next) {
   const authHeader = req.headers["authorization"]
   const token = authHeader.split(" ")[1]
-  const { data } = await axios.get('http://localhost:5000/jwks.json')
+  const { data } = await axios.get('https://localhost:5000/jwks.json')
   const [firstKey] = data.keys
   const publicKey = jwktopem(firstKey)
   if (token == null) res.sendStatus(400).send("Token not present")
@@ -54,6 +54,7 @@ async function validateToken(req, res, next) {
       res.status(403).send("Token invalid")
     }
     else {
+      req.user = user
       next()
     }
   })

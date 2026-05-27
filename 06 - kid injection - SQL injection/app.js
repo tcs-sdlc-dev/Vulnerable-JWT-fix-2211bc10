@@ -38,7 +38,7 @@ app.get('/token', async (req, res) => {
 app.get('/admin', validateToken, async (req, res) => {
   const authHeader = req.headers["authorization"]
   const token = authHeader.split(" ")[1]
-  var decoded = JSON.parse(jwt.decode(token));
+  var decoded = req.user;
   if (decoded.sub == 'admin') {
     res.send("Successfully accessed admin endpoint")
   }
@@ -81,7 +81,7 @@ async function getPemById(db, kid) {
       return;
     }
 
-    db.get(`SELECT pem FROM keys where id = ${kid}`, (err, row) => {
+    db.get(`SELECT pem FROM keys where id = ?`, [kid], (err, row) => {
       if (err || !row) {
         reject(new Error('Database query failed'));
         return;

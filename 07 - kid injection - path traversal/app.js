@@ -1,3 +1,4 @@
+const fs = require('fs');
 const Express = require('express');
 const jwt = require('jsonwebtoken');
 const jwt_latest = require('jsonwebtoken-latest');
@@ -6,11 +7,16 @@ const st = require('st');
 const app = new Express();
 app.use(Express.json())
 
-const http = require('http')
+const https = require('https')
 const path = require('path')
 const mount = st({ path: path.join(__dirname, '/static'), url: '/static' })
 
-http.createServer((req, res) => {
+const options = {
+  key: fs.readFileSync(process.env.SSL_KEY_PATH),
+  cert: fs.readFileSync(process.env.SSL_CERT_PATH)
+};
+
+https.createServer(options, (req, res) => {
   const stHandled = mount(req, res)
   if (stHandled)
     return
@@ -33,9 +39,7 @@ app.get('/token', async (req, res) => {
 })
 
 app.get('/admin', validateToken, async (req, res) => {
-  const authHeader = req.headers["authorization"]
-  const token = authHeader.split(" ")[1]
-  var decoded = JSON.parse(jwt.decode(token));
+  var decoded = typeof req.user === 'string' ? JSON.parse(req.user) : req.user;
   if (decoded.sub == 'admin') {
     res.send("Successfully accessed admin endpoint")
   }
