@@ -1,3 +1,4 @@
+const csrf = require('csurf');
 const fs = require("fs")
 
 const express = require("express");
@@ -6,6 +7,9 @@ const cookieParser = require('cookie-parser')
 const jwt = require("jsonwebtoken");
 
 const app = express();
+if (!process.env.JWT_SECRET) {
+  throw new Error('JWT_SECRET environment variable is required');
+}
 
 app.set('views', './templates');
 app.set('view engine', 'ejs');
@@ -15,6 +19,11 @@ app.use(bodyParser.urlencoded({ extended: true }))
 app.use(bodyParser.json())
 app.use(cookieParser())
 
+app.use(csrf({ cookie: true }));
+app.use((req, res, next) => {
+  res.locals.csrfToken = req.csrfToken();
+  next();
+});
 const port = 9000;
 let reviews = [];
 
@@ -41,13 +50,13 @@ app.post('/reviews', validateToken, function (req, res) {
 });
 
 app.get('/session/jwt/cookie', function (req, res) {
-  const token = jwt.sign({ user: 'Alice' }, 'secret_key')
-  res.cookie('authcookie', token, { maxAge: 900000, httpOnly: true })
+  const token = jwt.sign({ user: 'Alice' }, process.env.JWT_SECRET)
+  res.cookie('authcookie', token, { maxAge: 900000, httpOnly: true, sameSite: 'strict' })
   res.redirect('/');
 });
 
 app.get('/session/jwt/storage', function (req, res) {
-  const token = jwt.sign({ user: 'Alice' }, 'secret_key')
+  const token = jwt.sign({ user: 'Alice' }, process.env.JWT_SECRET)
   res.json({ 'token': token })
 });
 //to do decode,  logowanie (?)
@@ -57,7 +66,7 @@ function validateToken(req, res, next) {
     const authHeader = req.headers["authorization"]
     token = authHeader.split(" ")[1]
   }
-  jwt.verify(token, "secret_key", (err, data) => {
+  jwt.verify(token, process.env.JWT_SECRET, (err, data) => {
     if (err) {
       res.sendStatus(403)
     }

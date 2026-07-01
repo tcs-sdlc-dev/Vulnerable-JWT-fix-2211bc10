@@ -8,9 +8,11 @@ app.use(Express.json())
 
 const http = require('http')
 const path = require('path')
+const https = require('https')
+const fs = require('fs')
 const mount = st({ path: path.join(__dirname, '/static'), url: '/static' })
 
-http.createServer((req, res) => {
+https.createServer({ key: fs.readFileSync('server.key'), cert: fs.readFileSync('server.crt') }, (req, res) => {
   const stHandled = mount(req, res)
   if (stHandled)
     return
@@ -35,12 +37,17 @@ app.get('/token', async (req, res) => {
 app.get('/admin', validateToken, async (req, res) => {
   const authHeader = req.headers["authorization"]
   const token = authHeader.split(" ")[1]
-  var decoded = JSON.parse(jwt.decode(token));
-  if (decoded.sub == 'admin') {
-    res.send("Successfully accessed admin endpoint")
-  }
-  else {
-    res.status(403).send("Access Forbidden")
+  try {
+    const key = await getKey('key')
+    var decoded = jwt.verify(token, key, { algorithms: ['HS256'] });
+    if (decoded.sub == 'admin') {
+      res.send("Successfully accessed admin endpoint")
+    }
+    else {
+      res.status(403).send("Access Forbidden")
+    }
+  } catch (err) {
+    res.status(401).send("Invalid token")
   }
 })
 

@@ -45,7 +45,8 @@ app.get("/admin", validateToken, (req, res) => {
 async function validateToken(req, res, next) {
   const authHeader = req.headers["authorization"]
   const token = authHeader.split(" ")[1]
-  const { data } = await axios.get('http://localhost:5000/jwks.json')
+  const jwksUri = process.env.JWKS_URI || 'https://localhost:5000/jwks.json';
+  const { data } = await axios.get(jwksUri)
   const [firstKey] = data.keys
   const publicKey = jwktopem(firstKey)
   if (token == null) res.sendStatus(400).send("Token not present")
